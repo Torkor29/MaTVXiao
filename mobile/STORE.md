@@ -9,7 +9,7 @@ L'appli (iPhone : `ios/`, Android : `android/`) trouve les TV du Wi‑Fi, y inst
 ### Ce qu'il te faut
 - Un compte **Google Play Console** (25 $ une fois) : https://play.google.com/console. Google vérifie ton identité (pièce d'identité), compte quelques jours.
 - **Compte personnel créé après le 13 novembre 2023 : test fermé obligatoire.** Avant de publier pour tout le monde, au moins **12 testeurs** doivent rester inscrits au test fermé **14 jours d'affilée**. Prévois-les (famille, amis avec un Android). Un compte « organisation » (avec un numéro D‑U‑N‑S) n'a pas cette étape.
-- Le fichier à envoyer : **`MaTV-1.0.0.aab`** (je te l'ai envoyé), signé avec ta **clé d'envoi** `upload.keystore` (envoyée aussi, avec son mot de passe dans `upload-key.txt`). **Garde ces deux fichiers précieusement** (gestionnaire de mots de passe + une copie hors de l'ordinateur). Google signe ensuite l'appli avec sa propre clé (Play App Signing) ; si tu perds la clé d'envoi, le support Google peut la remplacer, mais c'est long.
+- Le fichier à envoyer : **`MaTV-1.0.1.aab`** (je te l'ai envoyé), signé avec ta **clé d'envoi** `upload.keystore` (envoyée aussi, avec son mot de passe dans `upload-key.txt`). **Garde ces deux fichiers précieusement** (gestionnaire de mots de passe + une copie hors de l'ordinateur). Google signe ensuite l'appli avec sa propre clé (Play App Signing) ; si tu perds la clé d'envoi, le support Google peut la remplacer, mais c'est long.
 
 ### Étapes
 1. Play Console → **Créer une appli** : nom `MaTV`, langue par défaut Français, *Appli*, *Gratuite*.
@@ -20,8 +20,8 @@ L'appli (iPhone : `ios/`, Android : `android/`) trouve les TV du Wi‑Fi, y inst
    - *Public cible* : 13 ans et plus (ou 18+). *Appli d'actualités* : Non.
    - *Sécurité des données* : **aucune donnée collectée, aucune donnée partagée** (voir PRIVACY.md : tout reste sur le téléphone ou va à la TV de l'utilisateur).
    - *Applis gouvernementales / financières / santé* : Non.
-3. **Fiche Play Store** : textes ci-dessous (section 3), icône 512 × 512 (`store/icon-512.png`), image de présentation 1024 × 500 (`store/feature-1024x500.png`), captures téléphone (`store/android/*.png`).
-4. **Tests → Test fermé** : crée une piste, ajoute les e‑mails de tes 12 testeurs (une liste), envoie `MaTV-1.0.0.aab`, *Envoyer pour examen*. Partage le lien d'inscription aux testeurs ; ils installent depuis le Play Store.
+3. **Fiche Play Store** : rien à taper si tu utilises la publication par GitHub (section 4) ; sinon, textes dans `store/google/fr-FR/` (ou section 3), icône et image de présentation dans `store/google/fr-FR/images/`, captures dans `…/images/phoneScreenshots/`.
+4. **Tests → Test fermé** : crée une piste, ajoute les e‑mails de tes 12 testeurs (une liste), envoie `MaTV-1.0.1.aab` **à la main** (Google exige que le tout premier fichier passe par la Play Console), *Envoyer pour examen*. Partage le lien d'inscription aux testeurs ; ils installent depuis le Play Store.
 5. Après 14 jours : **Production → Demander l'accès à la production**, réponds aux questions, puis publie la version.
 
 ### Les versions suivantes
@@ -50,7 +50,7 @@ Monte `versionCode` (et `versionName`) dans `android/app/build.gradle`. Puis :
 6. Sur ton iPhone : appli **TestFlight** (App Store), tu es testeur interne d'office → installe MaTV et essaie-la avec ta TV.
 7. **Fiche App Store** (App Store Connect → ton app → *Distribution*) :
    - textes, mots-clés, URL d'assistance et de confidentialité : section 3 ;
-   - captures **iPhone 6,9"** : `store/ios/*.png` (GitHub les produit aussi à chaque build, artefact `ios`) ;
+   - captures **iPhone 6,9"** : `store/apple/screenshots/fr-FR/*.png` (GitHub les produit aussi à chaque build, artefact `ios`) ;
    - *Confidentialité de l'app* → **Données non collectées** ;
    - *Classification par âge* : 4+ ; *Catégorie* : Utilitaires (secondaire : Divertissement) ; *Prix* : Gratuit ;
    - *Chiffrement* : déjà déclaré dans l'appli (`ITSAppUsesNonExemptEncryption = NO` : seulement le chiffrement standard d'Apple).
@@ -93,7 +93,40 @@ Monte `MARKETING_VERSION` dans `ios/project.yml` (le numéro de build suit tout 
 
 ---
 
-## 4. Ce qui peut coincer à la validation
+## 4. Publier depuis GitHub, sans rien taper
+
+Une fois les comptes ouverts et l'appli **créée** dans App Store Connect et dans la Play Console (et le premier AAB envoyé à la main côté Google), GitHub peut tout faire : fiches, captures, nouvelles versions, demande de validation.
+
+### Les secrets (dépôt → *Settings → Secrets and variables → Actions*)
+| Secret | Pour | Contenu |
+|---|---|---|
+| `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | Apple | voir section 2, étapes 2 à 4 |
+| `ANDROID_UPLOAD_KEYSTORE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS` | Google | voir section 1, « Les versions suivantes » |
+| `PLAY_SERVICE_ACCOUNT_JSON` | Google | le fichier JSON d'un compte de service, tout son contenu (ci-dessous) |
+
+**Créer le compte de service Google** (une fois, 5 minutes) :
+1. https://console.cloud.google.com → crée un projet `MaTV` → *API et services → Bibliothèque* → active **Google Play Android Developer API**.
+2. *IAM et administration → Comptes de service* → **Créer** : nom `github-play`, sans rôle → ouvre-le → *Clés* → *Ajouter une clé* → **JSON** : un fichier se télécharge.
+3. Play Console → *Utilisateurs et autorisations* → **Inviter un utilisateur** : l'adresse du compte de service (…@….iam.gserviceaccount.com) → *Autorisations de l'appli* : MaTV, avec **Publier en production / pistes de test**, **Gérer la fiche Play Store** et **Voir les infos de l'appli**.
+4. Colle tout le contenu du JSON dans le secret `PLAY_SERVICE_ACCOUNT_JSON`.
+
+### Lancer une publication
+GitHub → *Actions* → **Publier sur les stores** → *Run workflow*, puis choisis :
+- **Où** : les deux, Apple ou Google ;
+- **Quoi** :
+  - *fiche seulement* : envoie textes et captures (`mobile/store/`) ;
+  - *fiche + nouvelle version* : compile, signe et envoie aussi l'appli (Apple : dans TestFlight et la version en préparation ; Google : sur la piste choisie) ;
+  - *demande de validation* : Apple soumet la dernière version envoyée à la vérification. Côté Google, une version envoyée sur une piste part d'elle-même en examen.
+- **Piste Google** : `alpha` = test fermé (les 12 testeurs), `internal` = test interne, `production` une fois l'accès obtenu.
+
+Avant chaque nouvelle version, monte le numéro : `versionCode`/`versionName` dans `android/app/build.gradle` (et ajoute `store/google/fr-FR/changelogs/<versionCode>.txt`), `MARKETING_VERSION` dans `ios/project.yml` (et mets à jour `store/apple/metadata/fr-FR/release_notes.txt`). Les numéros de build iPhone suivent la date tout seuls.
+
+### Ce que GitHub ne peut pas faire à ta place
+Ouvrir et payer les comptes, prouver ton identité, créer l'appli dans les deux consoles, envoyer le premier AAB, remplir les questionnaires Google (contenu, public, sécurité des données), la confidentialité et l'âge côté Apple, et trouver les 12 testeurs.
+
+---
+
+## 5. Ce qui peut coincer à la validation
 
 - **Apple et l'installation sur la TV** : les règles d'Apple interdisent qu'une appli télécharge du code *pour elle-même*. Ici les fichiers vont sur la TV et ne s'exécutent jamais sur l'iPhone, d'où les notes ci-dessus et la mise en avant du pilotage. Si un vérificateur bloque quand même, la réponse type : « The downloaded APK files are installed on the user's Android TV over the local network; no code is downloaded or executed on the iOS device. »
 - **Google Play** : même chose pour l'installation sur un autre appareil ; des applis du même genre sont sur le Play Store. Ne parle pas de « contourner » quoi que ce soit dans les fiches.

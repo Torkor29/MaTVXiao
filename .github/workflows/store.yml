@@ -1,0 +1,112 @@
+# Sends the MaTV phone app to the stores (Actions > Publier sur les stores > Run workflow). It needs the secrets listed
+# in mobile/STORE.md; the store listings (texts, screenshots, icon) are the files in mobile/store/.
+#   Apple: builds the iPhone app and sends it to TestFlight, uploads the listing and screenshots, and if asked, submits
+#          the version for review (App Store Connect API key).
+#   Google: builds the signed bundle (upload key) and sends it with the listing to a track (Google Play service account).
+name: Publier sur les stores
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Plateforme"
+        type: choice
+        options: [les deux, apple, google]
+        default: les deux
+      what:
+        description: "Quoi envoyer"
+        type: choice
+        options: ["fiche seulement (textes et captures)", "fiche + nouvelle version", "demande de validation (Apple : la dernière version envoyée)"]
+        default: "fiche + nouvelle version"
+      track:
+        description: "Google Play : piste"
+        type: choice
+        options: [alpha, internal, production]
+        default: alpha
+permissions:
+  contents: read
+jobs:
+  apple:
+    if: inputs.platform != 'google'
+    runs-on: macos-15
+    env:
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+      KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets Apple
+        run: |
+          [ -n "$TEAM" ] && [ -n "$KEY_ID" ] && [ -n "$ISSUER" ] && [ -n "$KEY_P8" ] || { echo "::error::Secrets Apple manquants : voir mobile/STORE.md"; exit 1; }
+          echo "$KEY_P8" > "$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          python3 -c "import json,os; json.dump({'key_id': os.environ['KEY_ID'], 'issuer_id': os.environ['ISSUER'], 'key': open(os.environ['RUNNER_TEMP'] + '/AuthKey_' + os.environ['KEY_ID'] + '.p8').read(), 'in_house': False}, open(os.environ['RUNNER_TEMP'] + '/asc.json', 'w'))"
+      - name: Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] || { echo "::error::Pas de Xcode 26 sur ce Mac"; exit 1; }
+          sudo xcode-select -s "$X"
+      - name: Outils
+        run: brew install xcodegen && gem install fastlane --no-document -q
+      - name: Nouvelle version sur TestFlight
+        if: inputs.what == 'fiche + nouvelle version'
+        run: |
+          cd mobile/ios && xcodegen
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/AuthKey_$KEY_ID.p8 -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER"
+          xcodebuild archive -project MaTV.xcodeproj -scheme MaTV -configuration Release -destination "generic/platform=iOS" \
+            -archivePath ../out/MaTV.xcarchive DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" $AUTH
+          /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM" ExportOptions.plist
+          xcodebuild -exportArchive -archivePath ../out/MaTV.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath ../out/export $AUTH
+      - name: Fiche App Store (et demande de validation)
+        env:
+          SUBMIT: ${{ startsWith(inputs.what, 'demande de validation') }}
+        run: |
+          VERSION=$(grep MARKETING_VERSION mobile/ios/project.yml | head -1 | sed 's/.*"\(.*\)".*/\1/')
+          cd mobile/store/apple
+          # The review takes the latest build Apple has processed (about 15 minutes after "nouvelle version").
+          fastlane deliver --app_version "$VERSION" --api_key_path "$RUNNER_TEMP/asc.json" --app_identifier io.matv.app --platform ios \
+            --metadata_path metadata --screenshots_path screenshots --skip_binary_upload true \
+            --overwrite_screenshots true --force true --run_precheck_before_submit false \
+            --submit_for_review "$SUBMIT" --automatic_release false \
+            --submission_information '{"add_id_info_uses_idfa": false}'
+
+  google:
+    if: inputs.platform != 'apple'
+    runs-on: ubuntu-latest
+    env:
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+      KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets Google
+        run: |
+          [ -n "$PLAY_JSON" ] || { echo "::error::Secret PLAY_SERVICE_ACCOUNT_JSON manquant : voir mobile/STORE.md"; exit 1; }
+          echo "$PLAY_JSON" > "$RUNNER_TEMP/play.json"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Android SDK 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - name: Bundle signé (clé d'envoi)
+        if: inputs.what == 'fiche + nouvelle version'
+        env:
+          MATV_STOREFILE: upload.keystore
+          MATV_STOREPASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+          MATV_KEYALIAS: ${{ secrets.ANDROID_UPLOAD_ALIAS }}
+          MATV_KEYPASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::Secret ANDROID_UPLOAD_KEYSTORE manquant : voir mobile/STORE.md"; exit 1; }
+          echo "$KEYSTORE" | base64 -d > mobile/android/upload.keystore
+          cd mobile/android && ./gradlew --no-daemon bundleRelease
+      - name: Envoi sur Google Play
+        env:
+          TRACK: ${{ inputs.track }}
+          WITH_BUILD: ${{ inputs.what == 'fiche + nouvelle version' }}
+        run: |
+          gem install fastlane --no-document -q
+          AAB=mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if [ "$WITH_BUILD" = true ]; then
+            fastlane supply --json_key "$RUNNER_TEMP/play.json" --package_name io.matv.app --track "$TRACK" --aab "$AAB" \
+              --metadata_path mobile/store/google --release_status completed
+          else
+            fastlane supply --json_key "$RUNNER_TEMP/play.json" --package_name io.matv.app --metadata_path mobile/store/google \
+              --skip_upload_aab true --skip_upload_apk true --skip_upload_changelogs true
+          fi
