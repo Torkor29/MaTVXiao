@@ -136,6 +136,18 @@ button.row{width:100%;text-align:left;color:inherit}
 .rail::-webkit-scrollbar{display:none}
 @media (min-width:700px){.rail{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .theme{position:relative;aspect-ratio:16/10;border-radius:20px;overflow:hidden;text-align:left;background:#111}
+.posters{display:grid;grid-auto-flow:column;grid-auto-columns:118px;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:2px 18px 10px}
+.posters::-webkit-scrollbar{display:none}
+.poster{position:relative;aspect-ratio:2/3;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.06);text-align:left}
+.poster img{width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}
+.poster img.ok{opacity:1}
+.poster .pt{position:absolute;inset:10px;font-weight:600;font-size:14px}
+.poster .ps{position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.poster .ps:empty{display:none}
+.pickart{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#111}
+.pickart img{width:100%;height:100%;object-fit:cover}
+.pickart .logo{position:absolute;left:14px;bottom:12px;width:auto;height:auto;max-width:55%;max-height:38%;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(0,0,0,.6))}
+.seg button:disabled{opacity:.3}
 .remote .power{align-self:center;margin-bottom:6px}
 .theme img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .8s var(--ease)}
 .theme:hover img{transform:scale(1.04)}
@@ -346,7 +358,9 @@ const D = DEMO ? {
   state: {tv: {app: "MaTV", brand: "", model: "TV de démonstration", version: "2.10.0", android: "14"},
     saver: {mode: "art", collection: "landscape", seconds: 60, clock: true, caption: true},
     library: {count: DEMO_ITEMS.length, max: 200},
-    picks: {mood: "all", style: "billboard", on: true, moods: [["all", "Tout"], ["laugh", "Rire"], ["action", "Action"], ["thrill", "Frissons"], ["mystery", "Enquête"], ["feel", "Émotion"], ["escape", "Évasion"], ["family", "En famille"], ["learn", "Découvrir"]].map(([id, name]) => ({id, name}))}},
+    picks: {mood: "all", style: "billboard", on: true, bytime: true, cards: 3, top: "picks", slot: "evening", moods: [["all", "Tout"], ["laugh", "Rire"], ["action", "Action"], ["thrill", "Frissons"], ["mystery", "Enquête"], ["feel", "Émotion"], ["escape", "Évasion"], ["family", "En famille"], ["learn", "Découvrir"]].map(([id, name]) => ({id, name}))}},
+  home: {dock: "normal", dockFrame: true, shelf: ["demo.0", "demo.1", "demo.2", "demo.3", "demo.5"]},
+  picks: {all: [], movie: [], tv: []},
   lib: {collections: [{id: "landscape", name: "Paysages"}, {id: "city", name: "Villes"}],
     items: DEMO_ITEMS.map(x => Object.assign({enabled: true, source: "bundled", remote: "", link: "", added: 0}, x))},
   apps: ["Netflix", "YouTube", "Prime Video", "Disney+", "myCANAL", "Spotify", "Plex", "ARTE"].map((name, i) => ({pkg: "demo." + i, name})),
@@ -358,12 +372,21 @@ async function demoApi(path, opts) {
   const pick = ids => its.filter(w => (ids || []).includes(w.id));
   switch (p) {
     case "/api/hello": return Object.assign({paired: true}, D.state.tv);
-    case "/api/state": D.state.library.count = its.length; return D.state;
+    case "/api/state": D.state.library.count = its.length; D.state.home = D.home; return D.state;
+    case "/api/picks": {
+      // Made-up titles (no real posters in the demo): the phone's "À regarder" row, sent to the TV with a tap
+      const t = [["Le Dernier Phare", "movie", "Netflix"], ["Nord Profond", "tv", "Prime Video"], ["Les Heures Claires", "movie", "Disney+"],
+        ["Station 9", "tv", "Netflix"], ["Rivages", "movie", "Apple TV"], ["La Maison du Lac", "tv", "Disney+"]].map(([title, kind, service], i) =>
+        ({key: "demo:" + i, title, kind, service, year: 2024 + (i % 2), rating: 7 + i / 10, overview: "Un titre imaginaire de la démonstration : sur ta TV, ce sont les vraies suggestions du moment."}));
+      return {all: t, movie: t.filter(x => x.kind === "movie"), tv: t.filter(x => x.kind === "tv"), on: true, slot: "evening"};
+    }
     case "/api/wallpapers": return Object.assign({active: D.state.saver.collection, max: 200}, D.lib);
     case "/api/apps": return {apps: D.apps};
     case "/api/settings":
       ["mode", "collection", "seconds", "clock", "caption"].forEach(k => { if (k in b) D.state.saver[k] = b[k]; });
-      ["mood", "style"].forEach(k => { if (k in b) D.state.picks[k] = b[k]; });
+      ["mood", "style", "bytime", "cards", "top"].forEach(k => { if (k in b) D.state.picks[k] = b[k]; });
+      ["dock", "dockFrame", "shelf"].forEach(k => { if (k in b) D.home[k] = b[k]; });
+      D.state.home = D.home;
       return D.state;
     case "/api/add": {
       const it = {id: "a" + (++D.n), title: b.title, credit: b.credit, license: b.license, link: b.link, remote: b.remote, source: "commons",
@@ -378,7 +401,7 @@ async function demoApi(path, opts) {
     case "/api/update": pick(b.ids).forEach(w => ["collection", "enabled", "title"].forEach(k => { if (k in b) w[k] = b[k]; })); return {ok: true};
     case "/api/delete": D.lib.items = its.filter(w => !(b.ids || []).includes(w.id)); return {ok: true};
     case "/api/collections":
-      if (b.action === "create") { const id = "c" + (++D.n); D.lib.collections.push({id, name: b.name}); return {ok: true, id}; }
+      if (b.action === "create") { const id = b.id || "c" + (++D.n); if (!D.lib.collections.some(c => c.id === id)) D.lib.collections.push({id, name: b.name}); return {ok: true, id}; }
       if (b.action === "rename") D.lib.collections.forEach(c => { if (c.id === b.id) c.name = b.name; });
       if (b.action === "delete") { D.lib.collections = D.lib.collections.filter(c => c.id !== b.id); if (b.withItems) D.lib.items = its.filter(w => w.collection !== b.id); }
       return {ok: true};
@@ -512,12 +535,27 @@ function viewTv() {
     <button class="btn primary" data-act="show">${I.play}Lancer sur la TV</button>
   </div>
 
-  ${s.picks ? `<h2>Suggestions</h2>
+  ${s.picks && s.picks.on ? `<h2>À regarder <small>${esc(SLOT[s.picks.slot] || "")}</small></h2>
+  <div class="seg" role="group" style="margin-bottom:12px">${[["all", "Tout"], ["movie", "Films"], ["tv", "Séries"]].map(([v, l]) => `<button data-ptab="${v}" aria-pressed="${S.ptab === v}">${l}</button>`).join("")}</div>
+  <div class="posters" id="posters">${postersHtml()}</div>` : ""}
+
+  ${s.picks ? `<h2>Accueil de la TV</h2>
   <div class="group">
     <div class="row stack"><div class="label"><b>Humeur</b><span>Le genre des films et séries proposés sur l'accueil</span></div>
       <div class="chips moods" style="margin-top:8px">${s.picks.moods.map(m => `<button class="chip" data-set="mood" data-v="${esc(m.id)}" aria-pressed="${s.picks.mood === m.id}">${esc(m.name)}</button>`).join("")}</div></div>
-    <div class="row"><div class="label"><b>Présentation</b><span>Affiche : une grande image. Cartes : une rangée d'affiches.</span></div>
-      <div class="seg" role="group">${[["billboard", "Affiche"], ["cards", "Cartes"]].map(([v, l]) => `<button data-set="style" data-v="${v}" aria-pressed="${s.picks.style === v}">${l}</button>`).join("")}</div></div>
+    <div class="row"><div class="label"><b>Selon l'heure</b><span>Avec « Tout » : séries le matin, films le soir, écran plus doux la nuit</span></div>
+      <button class="switch" role="switch" data-set="bytime" aria-checked="${s.picks.bytime !== false}" aria-label="Selon l'heure"></button></div>
+    <div class="row stack"><div class="label"><b>Présentation</b><span>Affiche : une grande image et ses vignettes. Cartes : une rangée d'affiches. Cinéma : un seul titre, en grand.</span></div>
+      <div class="seg" role="group" style="margin-top:8px;align-self:flex-start">${[["billboard", "Affiche"], ["cards", "Cartes"], ["cinema", "Cinéma"]].map(([v, l]) => `<button data-set="style" data-v="${v}" aria-pressed="${s.picks.style === v}">${l}</button>`).join("")}</div></div>
+    <div class="row stack"><div class="label"><b>En haut de l'accueil</b><span>Reprendre : ce que tu regardais dans tes applis, pour continuer en un clic</span></div>
+      <div class="seg" role="group" style="margin-top:8px;align-self:flex-start">${[["picks", "Suggestions"], ["continue", "Reprendre"], ["none", "Rien"]].map(([v, l]) => `<button data-set="top" data-v="${v}" aria-pressed="${(s.picks.top || "picks") === v}">${l}</button>`).join("")}</div></div>
+    <div class="row"><div class="label"><b>Nombre de suggestions</b></div>
+      <div class="seg" role="group">${[3, 4, 5, 6].map(n => `<button data-set="cards" data-v="${n}" aria-pressed="${(s.picks.cards || 3) === n}">${n}</button>`).join("")}</div></div>
+    ${s.home ? `<div class="row"><div class="label"><b>Taille des applis</b></div>
+      <div class="seg" role="group">${[["compact", "Petite"], ["normal", "Normale"], ["large", "Grande"]].map(([v, l]) => `<button data-set="dock" data-v="${v}" aria-pressed="${s.home.dock === v}">${l}</button>`).join("")}</div></div>
+    <div class="row"><div class="label"><b>Cadre des applis</b><span>La plaque de verre sous la rangée d'applis</span></div>
+      <button class="switch" role="switch" data-set="dockFrame" aria-checked="${s.home.dockFrame}" aria-label="Cadre des applis"></button></div>
+    <button class="row" style="width:100%;text-align:left" data-act="dock"><div class="label"><b>Ordre des applis</b><span>Choisir et ranger les applis de l'accueil</span></div>${I.right}</button>` : ""}
     ${s.picks.on ? "" : `<div class="row"><div class="label"><span>Les suggestions ont besoin d'une clé TMDB : sur la TV, Réglages › Suggestions › Clé TMDB.</span></div></div>`}
   </div>` : ""}
 
@@ -526,7 +564,8 @@ function viewTv() {
     <div class="row"><div class="label"><b>Contenu</b><span>Ce que la TV montre quand elle se repose</span></div>
       <div class="seg" role="group">${[["art", "Fonds"], ["picks", "Suggestions"]].map(([v, l]) => `<button data-set="mode" data-v="${v}" aria-pressed="${saver.mode === v}">${l}</button>`).join("")}</div></div>
     <div class="row stack"><div class="label"><b>Collection</b><span>Les fonds qui défilent</span></div>
-      <div class="chips" style="margin-top:8px">${[{id: "all", name: "Toutes"}, ...cols()].map(c => `<button class="chip" data-set="collection" data-v="${esc(c.id)}" aria-pressed="${saver.collection === c.id}">${esc(c.name)}</button>`).join("")}</div></div>
+      <div class="chips" style="margin-top:8px">${[{id: "all", name: "Toutes"}, {id: "season", name: "Selon la saison"}, ...cols().filter(c => !/^saison-/.test(c.id))].map(c => `<button class="chip" data-set="collection" data-v="${esc(c.id)}" aria-pressed="${saver.collection === c.id}">${esc(c.name)}</button>`).join("")}</div></div>
+    ${SEASONS.every(([id]) => cols().some(c => c.id === id)) ? "" : `<button class="row" style="width:100%;text-align:left" data-act="seasons"><div class="label"><b>Créer les collections de saison</b><span>Printemps, été, automne, hiver : 8 fonds chacune. Avec « Selon la saison », la TV suit le calendrier.</span></div>${I.right}</button>`}
     <div class="row stack"><div class="label"><b>Durée de chaque image</b></div>
       <div class="seg" style="margin-top:8px;align-self:flex-start">${secs.map(([v, l]) => `<button data-set="seconds" data-v="${v}" aria-pressed="${saver.seconds === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><div class="label"><b>Horloge</b><span>L'heure et la date sur l'image</span></div>
@@ -541,6 +580,7 @@ function viewTv() {
   </div>`;
 }
 after.tv = () => {
+  if (S.state.picks && S.state.picks.on) loadPicks();
   const list = inRotation();
   if (list[0]) ambient(img(list[0].id));
   clearInterval(slideTimer);
@@ -563,6 +603,85 @@ after.tv = () => {
     im.src = full(w.id);
   }, 6000);
 };
+
+const SLOT = {morning: "ce matin : plutôt des séries", evening: "ce soir : plutôt des films", night: "cette nuit : plutôt des séries"};
+S.ptab = "all";
+const postersHtml = () => {
+  const list = S.picks ? S.picks[S.ptab] || [] : null;
+  if (!list) return `<p class="note">Chargement…</p>`;
+  if (!list.length) return `<p class="note">Pas encore de suggestions : elles arrivent sur la TV dans un instant.</p>`;
+  return list.map((p, n) => `<button class="poster" data-pk="${n}" aria-label="${esc(p.title)}">
+    ${p.poster ? `<img loading="lazy" src="${esc(p.poster)}" alt="" onload="this.classList.add('ok')">` : `<span class="pt">${esc(p.title)}</span>`}
+    <span class="ps">${esc(p.service || "")}</span></button>`).join("");
+};
+async function loadPicks() {
+  try { S.picks = await api("/api/picks"); } catch (e) { S.picks = {all: [], movie: [], tv: []}; }
+  const el = $("#posters"); if (el && S.view === "tv") el.innerHTML = postersHtml();
+}
+function openPick(p) {
+  const info = [p.kind === "movie" ? "Film" : "Série", p.year || "", p.rating ? "★ " + String(p.rating).replace(".", ",") : ""].filter(Boolean).join(" · ");
+  openSheet(`${p.backdrop ? `<div class="pickart"><img src="${esc(p.backdrop)}" alt="">${p.logo ? `<img class="logo" src="${esc(p.logo)}" alt="">` : ""}</div>` : ""}
+    <h2 style="margin-top:14px">${esc(p.title)}</h2>
+    <p class="sub" style="margin:2px 0 10px">${esc(info)}${p.service ? " · sur " + esc(p.service) : ""}</p>
+    ${p.overview ? `<p style="margin:0 0 18px;color:var(--ink2);line-height:1.45">${esc(p.overview)}</p>` : ""}
+    <button class="btn primary" id="watch" style="width:100%">${I.play}Regarder sur la TV</button>`, sh => {
+    $("#watch", sh).onclick = async () => {
+      try { await api("/api/pick", {json: {key: p.key}}); closeSheet(); toast(p.service ? `C'est parti sur ${p.service}` : "C'est parti sur la TV"); }
+      catch (x) { toast(x.message, true); }
+    };
+  });
+}
+
+/* The home screen's apps, in order: up and down, add, take off; saved in one go. */
+async function openDock() {
+  if (!S.apps) { try { S.apps = (await api("/api/apps")).apps; } catch (e) { S.apps = []; } }
+  const name = pkg => (S.apps.find(a => a.pkg === pkg) || {name: pkg}).name;
+  let order = (S.state.home.shelf || []).slice();
+  const draw = sh => {
+    const others = S.apps.filter(a => !order.includes(a.pkg));
+    $("#dockbody", sh).innerHTML = `<div class="group">${order.map((pkg, i) => `<div class="row"><div class="label"><b>${esc(name(pkg))}</b></div>
+        <div class="seg"><button data-mv="${i}" data-d="-1" aria-label="Monter" ${i === 0 ? "disabled" : ""}>↑</button><button data-mv="${i}" data-d="1" aria-label="Descendre" ${i === order.length - 1 ? "disabled" : ""}>↓</button><button data-rm="${i}" aria-label="Retirer">✕</button></div></div>`).join("")}</div>
+      ${others.length ? `<h2>Ajouter</h2><div class="chips ideas">${others.map(a => `<button class="chip" data-addapp="${esc(a.pkg)}">${I.plus.replace('<svg', '<svg width="14" height="14"')}${esc(a.name)}</button>`).join("")}</div>` : ""}`;
+  };
+  openSheet(`<h2 style="margin-top:4px">Ordre des applis</h2><p class="sub">Dans l'ordre de l'accueil, de gauche à droite.</p><div id="dockbody"></div>
+    <button class="btn primary" id="docksave" style="width:100%;margin-top:16px">Enregistrer</button>`, sh => {
+    draw(sh);
+    sh.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.mv) { const i = +b.dataset.mv, j = i + +b.dataset.d; [order[i], order[j]] = [order[j], order[i]]; draw(sh); }
+      else if (b.dataset.rm) { order.splice(+b.dataset.rm, 1); draw(sh); }
+      else if (b.dataset.addapp) { order.push(b.dataset.addapp); draw(sh); }
+    });
+    $("#docksave", sh).onclick = async () => {
+      if (!order.length) return toast("Garde au moins une appli", true);
+      try { S.state = await api("/api/settings", {json: {shelf: order}}); closeSheet(); render(); toast("Accueil mis à jour"); } catch (x) { toast(x.message, true); }
+    };
+  });
+}
+
+/* Four collections that follow the calendar ("Selon la saison"), filled from Wikimedia Commons. */
+const SEASONS = [["saison-printemps", "Printemps", "spring blossom landscape"], ["saison-ete", "Été", "summer beach coast"],
+  ["saison-automne", "Automne", "autumn forest colors"], ["saison-hiver", "Hiver", "winter snow landscape"]];
+async function makeSeasons() {
+  if (S.makingSeasons) return;
+  S.makingSeasons = true;
+  toast("Création des collections de saison…");
+  try {
+    for (const [id, name, q] of SEASONS) {
+      await api("/api/collections", {json: {action: "create", name, id}});
+      const found = (await fetchCommons(q)).slice(0, 8);
+      for (const p of found) {
+        const key = "commons:" + p.id;
+        if (remoteIds().has(key)) continue;
+        try { const r = await api("/api/add", {json: {url: p.u, title: p.t, credit: p.a, license: p.l, link: p.p, remote: key, source: "commons", collection: id}}); S.lib.items.unshift(r.item); } catch (e) {}
+      }
+      toast(`${name} : prête`);
+    }
+    S.state = await api("/api/settings", {json: {collection: "season", mode: "art"}});
+    await loadLib(); render(); toast("La TV suit maintenant les saisons");
+  } catch (x) { toast(x.message, true); }
+  S.makingSeasons = false;
+}
 
 /* ---------- Découvrir: the online library ---------- */
 async function loadIndex() {
@@ -622,15 +741,22 @@ const IDEAS = [["Aurores boréales", "aurora borealis"], ["Automne", "autumn for
 async function searchCommons(q, label) {
   if (!q) { S.search = null; return render(); }
   S.search = {q, label, items: []}; S.searching = true; S.shown = 36; render();
+  try { S.search.items = await fetchCommons(q); } catch (e) { S.search.failed = true; }
+  S.searching = false;
+  if (S.view === "discover") render();
+}
+
+/** Landscape photos from Wikimedia Commons, big enough for a TV. */
+async function fetchCommons(q) {
   const p = new URLSearchParams({action: "query", format: "json", origin: "*", generator: "search", gsrsearch: q + " filetype:bitmap",
     gsrnamespace: "6", gsrlimit: "120", prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: "960",
     iiextmetadatafilter: "ObjectName|Artist|LicenseShortName"});
-  try {
+  {
     const r = await fetch(COMMONS + "?" + p);
     const d = await r.json();
     const pages = Object.values((d.query && d.query.pages) || {}).sort((a, b) => a.index - b.index);
     const strip = s => { const t = document.createElement("div"); t.innerHTML = s || ""; return t.textContent.trim().replace(/\s+/g, " "); };
-    S.search.items = pages.map(pg => {
+    return pages.map(pg => {
       const ii = (pg.imageinfo || [])[0] || {}, m = ii.extmetadata || {};
       if (ii.mime !== "image/jpeg" || ii.width < 2400 || ii.width / ii.height < 1.3 || ii.width / ii.height > 2.3 || !/\/960px-/.test(ii.thumburl || "")) return null;
       return {id: pg.pageid, t: (strip(m.ObjectName && m.ObjectName.value) || pg.title.slice(5).replace(/\.[^.]+$/, "")).slice(0, 90),
@@ -638,9 +764,7 @@ async function searchCommons(q, label) {
         th: ii.thumburl, u: ii.width <= 3840 ? ii.url : ii.thumburl.replace("/960px-", "/3840px-"),
         p: "https://commons.wikimedia.org/wiki/" + encodeURIComponent(pg.title.replace(/ /g, "_"))};
     }).filter(Boolean);
-  } catch (e) { S.search.failed = true; }
-  S.searching = false;
-  if (S.view === "discover") render();
+  }
 }
 
 async function addPick(p, collection, thenShow) {
@@ -954,8 +1078,12 @@ async function onClick(e) {
     const w = items().find(x => x.id === d.wall); return w && sheetWall(w);
   }
   if (d.set) return setSaver(d.set, d.v, t);
+  if (d.ptab) { S.ptab = d.ptab; document.querySelectorAll("[data-ptab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.ptab === S.ptab)); const el = $("#posters"); if (el) { el.innerHTML = postersHtml(); el.scrollLeft = 0; } return; }
+  if (d.pk !== undefined) { const p = S.picks && (S.picks[S.ptab] || [])[+d.pk]; if (p) openPick(p); return; }
   switch (d.act) {
     case "show": return showOnTv(null);
+    case "dock": return openDock();
+    case "seasons": return makeSeasons();
     case "import": return importPhotos();
     case "more": S.shown += 36; return render();
     case "clear": S.search = null; return render();
@@ -989,13 +1117,15 @@ async function onClick(e) {
 }
 async function setSaver(name, v, el) {
   const change = {};
-  if (name === "clock" || name === "caption") change[name] = el.getAttribute("aria-checked") !== "true";
-  else if (name === "seconds") change.seconds = +v;
+  if (["clock", "caption", "bytime", "dockFrame"].includes(name)) change[name] = el.getAttribute("aria-checked") !== "true";
+  else if (name === "seconds" || name === "cards") change[name] = +v;
   else change[name] = v;
   if (name === "collection" && S.state.saver.mode !== "art") change.mode = "art";
   try {
     S.state = await api("/api/settings", {json: change}); render();
     if (name === "mood") toast("Nouvelles suggestions en route sur la TV");
+    if (["style", "top", "cards", "dock", "dockFrame", "bytime"].includes(name)) toast("Accueil de la TV mis à jour");
+    if (name === "mood" || name === "bytime" || name === "cards") setTimeout(loadPicks, 2500);
   } catch (x) { toast(x.message, true); }
 }
 

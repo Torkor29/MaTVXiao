@@ -59,11 +59,25 @@ public class HomeActivity extends Activity {
             recreate();   // a new language or city: draw everything again
             return;
         }
+        shown = new java.lang.ref.WeakReference<>(this);
         if (home != null) home.resume();
         Updates.tellOnce(this);   // an update the week's check got ready: said once
     }
 
+    /** The home screen in front, if it is: the phone's settings (Companion) rebuild it right away. */
+    private static java.lang.ref.WeakReference<HomeActivity> shown = new java.lang.ref.WeakReference<>(null);
+
+    /** A setting changed from the phone: the home screen on screen draws itself again with it (main thread). */
+    static void applyNow() {
+        HomeActivity a = shown.get();
+        if (a != null && !a.isFinishing() && a.prefsVersion != Prefs.version) {
+            a.prefsVersion = Prefs.version;
+            a.recreate();
+        }
+    }
+
     @Override protected void onPause() {
+        shown = new java.lang.ref.WeakReference<>(null);
         if (home != null) home.pause();
         super.onPause();
     }

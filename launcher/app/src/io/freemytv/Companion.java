@@ -31,6 +31,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -323,6 +324,8 @@ final class Companion {
                 return;
             }
             case "POST /api/collections": collections(r, out); return;
+            case "GET /api/picks": json(out, "200 OK", picks()); return;
+            case "POST /api/pick": openPick(readJson(r)); json(out, "200 OK", new JSONObject().put("ok", true)); return;
             case "POST /api/settings": settings(readJson(r)); json(out, "200 OK", state()); return;
             case "POST /api/show": show(readJson(r)); json(out, "200 OK", new JSONObject().put("ok", true)); return;
             case "POST /api/remote": remote(readJson(r)); json(out, "200 OK", new JSONObject().put("ok", true)); return;
@@ -363,7 +366,11 @@ final class Companion {
         JSONArray moods = new JSONArray();
         for (String[] m : Recs.MOODS) moods.put(new JSONObject().put("id", m[0]).put("name", m[1]));
         o.put("picks", new JSONObject().put("mood", Recs.mood()[0]).put("moods", moods).put("style", Prefs.topStyle())
-                .put("on", Recs.hasKey(app)));
+                .put("on", Recs.hasKey(app)).put("bytime", Prefs.picksByTime()).put("slot", String.valueOf(Recs.timeSlot()))
+                .put("cards", Prefs.cards()).put("top", Prefs.topContent()));
+        JSONArray shelf = new JSONArray();
+        for (String p : HomeApps.shelfPackages(app)) shelf.put(p);
+        o.put("home", new JSONObject().put("dock", Prefs.dockSize()).put("dockFrame", Prefs.dockFrame()).put("shelf", shelf));
         return o;
     }
 
@@ -434,7 +441,7 @@ final class Companion {
         String action = b.optString("action"), id = b.optString("id");
         JSONObject res = new JSONObject().put("ok", true);
         switch (action) {
-            case "create": res.put("id", Art.createCollection(app, b.optString("name"))); break;
+            case "create": res.put("id", Art.createCollection(app, b.optString("name"), b.optString("id", null))); break;
             case "rename": Art.renameCollection(app, id, b.optString("name")); break;
             case "delete": Art.deleteCollection(app, id, b.optBoolean("withItems")); break;
             default: throw new HttpError("400 Bad Request", "Action inconnue.");
@@ -454,7 +461,24 @@ final class Companion {
             for (String[] m : Recs.MOODS) if (m[0].equals(v)) Prefs.setPicksMood(v);
             main.post(() -> { try { Recs.get(app).refreshIfStale(); } catch (RuntimeException ignored) {} });
         }
-        if (b.has("style")) { String v = b.optString("style"); if (v.equals("billboard") || v.equals("cards")) Prefs.setTopStyle(v); }
+        if (b.has("style")) { String v = b.optString("style"); if (v.equals("billboard") || v.equals("cards") || v.equals("cinema")) Prefs.setTopStyle(v); }
+        if (b.has("bytime")) Prefs.setPicksByTime(b.optBoolean("bytime"));
+        if (b.has("cards")) Prefs.setCards(Math.max(3, Math.min(Recs.MAX_CARDS, b.optInt("cards", 3))));
+        if (b.has("dock")) { String v = b.optString("dock"); if (java.util.Arrays.asList(Prefs.DOCK_SIZES).contains(v)) Prefs.setDockSize(v); }
+        if (b.has("dockFrame")) Prefs.setDockFrame(b.optBoolean("dockFrame"));
+        if (b.has("top")) {
+            String v = b.optString("top");
+            if (java.util.Arrays.asList(Prefs.TOP_CONTENT).contains(v)) {
+                Prefs.setTopContent(v);
+                if (v.equals(Prefs.TOP_CONTINUE) && !WatchNext.allowed(app)) HomeMode.requestWatchGrant(app);   // Reprendre needs READ_TV_LISTINGS
+            }
+        }
+        if (b.has("shelf")) {
+            JSONArray a = b.optJSONArray("shelf");
+            List<String> order = new ArrayList<>();
+            for (int i = 0; a != null && i < a.length(); i++) order.add(a.optString(i));
+            if (!order.isEmpty()) Prefs.setShelf(order);
+        }
         changed();
     }
 
@@ -467,7 +491,55 @@ final class Companion {
             }
             Runnable r = onChange;
             if (r != null) r.run();
+            HomeActivity.applyNow();
         });
+    }
+
+    /** The home screen's picks, per tab (what the TV shows now), for the phone to browse and send to the TV. */
+    private static JSONObject picks() throws JSONException {
+        Recs recs = Recs.get(app);
+        JSONObject out = new JSONObject();
+        String[][] tabs = {{"all", null}, {"movie", "movie"}, {"tv", "tv"}};
+        for (String[] t : tabs) {
+            JSONArray a = new JSONArray();
+            for (Recs.Pick p : recs.now(t[1])) {
+                if (p.id < 0 || p.title == null) continue;   // Plex's surprise: its images are on your server, not TMDB's
+                JSONObject o = new JSONObject().put("key", Recs.key(p)).put("title", p.title).put("kind", p.kind)
+                        .put("service", Recs.serviceName(p)).put("meta", p.meta == null ? "" : p.meta)
+                        .put("overview", p.overview == null ? "" : p.overview).put("year", p.year).put("rating", p.rating);
+                if (p.poster != null && p.poster.startsWith("/")) o.put("poster", "https://image.tmdb.org/t/p/w342" + p.poster);
+                if (p.backdrop != null && p.backdrop.startsWith("/")) o.put("backdrop", "https://image.tmdb.org/t/p/w780" + p.backdrop);
+                if (p.logo != null && p.logo.startsWith("/")) o.put("logo", "https://image.tmdb.org/t/p/w300" + p.logo);
+                a.put(o);
+            }
+            out.put(t[0], a);
+        }
+        return out.put("on", Recs.hasKey(app)).put("slot", String.valueOf(Recs.timeSlot()));
+    }
+
+    /** Opens a pick on the TV, as OK on its card does: the title in its app when there's an address, else the app. */
+    private static void openPick(JSONObject b) throws IOException {
+        String key = b.optString("key");
+        Recs recs = Recs.get(app);
+        Recs.Pick found = null;
+        for (String kind : new String[] {null, "movie", "tv"}) {
+            for (Recs.Pick p : recs.now(kind)) if (Recs.key(p).equals(key)) found = p;
+        }
+        if (found == null || found.pkg == null) throw new HttpError("404 Not Found", "Ce titre n'est plus proposé");
+        adbRun("input keyevent KEYCODE_WAKEUP");
+        if (found.link != null && !found.link.isEmpty()) {
+            // Through the TV's own ADB (the phone isn't the app in front, so Android would refuse a plain start).
+            StringBuilder cmd = new StringBuilder("am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '")
+                    .append(found.link.replace("'", "'\\''")).append("'");
+            Intent launch = HomeApps.launchIntent(app.getPackageManager(), found.pkg);
+            if ("com.netflix.ninja".equals(found.pkg) && launch != null && launch.getComponent() != null) {
+                cmd.append(" -n ").append(launch.getComponent().flattenToShortString()).append(" --es source 30 -f 0x10008000");
+            } else {
+                cmd.append(" -p ").append(found.pkg).append(" -f 0x10000000");
+            }
+            if (adbRun(cmd.toString())) return;
+        }
+        launch(found.pkg);
     }
 
     // MARK: - Acting on the TV

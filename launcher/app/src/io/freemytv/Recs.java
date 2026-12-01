@@ -361,6 +361,16 @@ final class Recs {
         return hour >= 5 && hour < 12 ? MANHA : hour >= 12 && hour < 18 ? TARDE : NOITE;
     }
 
+    /**
+     * The time of day the picks follow, with every mood ("Tout") and Prefs.picksByTime: "morning" (5 to 12 h, shows),
+     * "evening" (18 to 23 h, films), "night" (23 to 5 h, shows, and a dimmer home screen); null in the afternoon.
+     */
+    static String timeSlot() {
+        if (!Prefs.picksByTime() || !"all".equals(mood()[0])) return null;
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        return h >= 5 && h < 12 ? "morning" : h >= 18 && h < 23 ? "evening" : h >= 23 || h < 5 ? "night" : null;
+    }
+
     /** This hour's picks (the first is the featured one; the arrows switch to the others). */
     List<Pick> now() {
         return now(null);
@@ -387,6 +397,22 @@ final class Recs {
         java.util.Set<String> seen = new java.util.HashSet<>();
         take(out, seen, progress, 0, Math.max(1, cards * 2 / 5));
         take(out, seen, liked, hour * cards, Math.max(2, cards * 3 / 5));
+        String slot = kind == null ? timeSlot() : null;
+        if (slot != null) {
+            // The hour's taste: about two in three of its kind (shows in the morning and late, films in the evening), first.
+            String first = slot.equals("evening") ? "movie" : "tv";
+            List<Pick> mostly = new ArrayList<>(), rest = new ArrayList<>();
+            for (Pick p : list) (first.equals(p.kind) ? mostly : rest).add(p);
+            int before = out.size();
+            take(out, seen, mostly, hour * cards, Math.min(cards, before + (cards - before + 1) * 2 / 3));
+            take(out, seen, rest, hour * cards, cards);
+            take(out, seen, mostly, hour * cards, cards);
+            List<Pick> head = new ArrayList<>(out.subList(0, before)), tail = new ArrayList<>(out.subList(before, out.size()));
+            tail.sort((a, b) -> Boolean.compare(!first.equals(a.kind), !first.equals(b.kind)));   // stable: its kind leads
+            out.clear();
+            out.addAll(head);
+            out.addAll(tail);
+        }
         take(out, seen, list, hour * cards, cards);
         take(out, seen, progress, 0, cards);
         take(out, seen, liked, hour * cards, cards);

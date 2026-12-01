@@ -297,11 +297,39 @@ function Install-OnTv($tv) {
     function Hash($path) { return (Get-FileHash $path -Algorithm SHA256).Hash }
     $updated = 0
 
-    function Install-Apk($path, $label) {
+    function Home-Is-MaTV {
+        $r = (& $adb -s $target shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>$null | Out-String)
+        return ($r -match "io\.freemytv/")
+    }
+
+    # MaTV's signing key changed (December 2026): Android refuses the new version over the old one. The old one has to go
+    # first, and MaTV must not be the home screen then (it turned the TV's own off: uninstalled, the TV would have none).
+    function Replace-Old($pkg, $path, $label) {
+        Say ""
+        Say "  Cette TV a une ancienne MaTV, signee avec l'ancienne cle : il faut la desinstaller avant (une seule fois)." "Yellow"
+        if ($pkg -eq "io.freemytv") {
+            while (Home-Is-MaTV) {
+                & $adb -s $target shell "am start -n io.freemytv/.MaTVSettingsActivity --es open home_mode" *> $null
+                Say "  Sur la TV : choisis 'Accueil d'origine' (la page vient de s'ouvrir), attends l'accueil Xiaomi/Google." "Yellow"
+                Read-Host "  Puis appuie sur Entree ici" | Out-Null
+            }
+            Say "  Tes reglages MaTV (collections, cle TMDB) repartent de zero ; tes fonds sont a remettre depuis la web app." "DarkGray"
+        } else {
+            Say "  MaTV Live repart de zero : tu devras ressaisir tes codes Xtream." "DarkGray"
+        }
+        & $adb -s $target uninstall $pkg *> $null
+        $out = (& $adb -s $target install -r $path 2>&1 | Out-String)
+        if ($out -match "Success") { Say "  $label installe." "Green"; return $true }
+        Say "  Echec : $out" "Red"
+        return $false
+    }
+
+    function Install-Apk($path, $label, $pkg) {
         Say "Installation de $label..."
         Say "  (si rien ne bouge : regarde la TV, Play Protect peut demander 'Installer quand meme')" "DarkGray"
         $out = (& $adb -s $target install -r $path 2>&1 | Out-String)
         if ($out -match "Success") { Say "  $label installe." "Green"; return $true }
+        if ($pkg -and $out -match "UPDATE_INCOMPATIBLE|signatures do not match|INCONSISTENT_CERTIFICATES") { return (Replace-Old $pkg $path $label) }
         Say "  Echec : $out" "Red"
         return $false
     }
@@ -313,7 +341,7 @@ function Install-OnTv($tv) {
     $h = Hash $homeApk
     if ($state["home"] -eq $h -and (On-Tv "io.freemytv")) { Say "  Deja a jour, rien a faire." "DarkGray" }
     else {
-        $launcherOk = Install-Apk $homeApk "MaTV (ecran d'accueil)"
+        $launcherOk = Install-Apk $homeApk "MaTV (ecran d'accueil)" "io.freemytv"
         if ($launcherOk) { $state["home"] = $h; Save-State; $updated++ }
         if ($launcherOk -and $brand -match "TCL") {
             & $adb -s $target shell "appops set io.freemytv AUTO_START allow || appops set io.freemytv APP_AUTO_START allow" *> $null
@@ -324,7 +352,7 @@ function Install-OnTv($tv) {
     $liveApk = Get-MaTVApk "MaTV-Live.apk"
     $h = Hash $liveApk
     if ($state["live"] -eq $h -and (On-Tv "io.matv.iptv")) { Say "  Deja a jour, rien a faire." "DarkGray" }
-    elseif (Install-Apk $liveApk "MaTV Live") { $state["live"] = $h; Save-State; $updated++ }
+    elseif (Install-Apk $liveApk "MaTV Live" "io.matv.iptv") { $state["live"] = $h; Save-State; $updated++ }
 
     # --- TizenTube -----------------------------------------------------------------------------------------------------
     if (-not $SkipTizenTube) {

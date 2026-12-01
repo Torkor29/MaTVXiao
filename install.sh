@@ -130,10 +130,30 @@ for name in MaTV-Home.apk MaTV-Live.apk; do
   curl -fsSL -o "$HOME_DIR/$name" "https://github.com/$REPO/releases/latest/download/$name" || red "  $name introuvable."
 done
 
-install_apk() {   # target file label
+home_is_matv() { "$ADB" -s "$1" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep -q "io.freemytv/"; }
+
+install_apk() {   # target file label [package]
   say "Installation de $3..."
   say "  (si rien ne bouge : regarde la TV, Play Protect peut demander 'Installer quand meme')"
-  if "$ADB" -s "$1" install -r "$2" 2>&1 | grep -q Success; then green "  $3 installe."; return 0; fi
+  local out; out="$("$ADB" -s "$1" install -r "$2" 2>&1)"
+  if echo "$out" | grep -q Success; then green "  $3 installe."; return 0; fi
+  if [ -n "${4:-}" ] && echo "$out" | grep -qE "UPDATE_INCOMPATIBLE|signatures do not match|INCONSISTENT_CERTIFICATES"; then
+    # MaTV's signing key changed (December 2026): the old version goes first, once. Never while MaTV is the home
+    # screen: it turned the TV's own off, and uninstalled the TV would have none.
+    yellow "  Cette TV a une ancienne MaTV (ancienne cle) : il faut la desinstaller avant, une seule fois."
+    if [ "$4" = "io.freemytv" ]; then
+      while home_is_matv "$1"; do
+        "$ADB" -s "$1" shell "am start -n io.freemytv/.MaTVSettingsActivity --es open home_mode" >/dev/null 2>&1
+        yellow "  Sur la TV : choisis 'Accueil d'origine' (la page vient de s'ouvrir), attends l'accueil de la TV."
+        ask "  Puis appuie sur Entree ici " >/dev/null
+      done
+      say "  Tes reglages MaTV repartent de zero (collections, cle TMDB)."
+    else
+      say "  MaTV Live repart de zero : tu devras ressaisir tes codes Xtream."
+    fi
+    "$ADB" -s "$1" uninstall "$4" >/dev/null 2>&1
+    if "$ADB" -s "$1" install -r "$2" 2>&1 | grep -q Success; then green "  $3 installe."; return 0; fi
+  fi
   red "  Echec de l'installation de $3."; return 1
 }
 
@@ -158,10 +178,10 @@ install_on() {
   abis="$("$ADB" -s "$target" shell getprop ro.product.cpu.abilist | tr -d '\r')"
   green "TV : $brand $model"
   step 3 "Ecran d'accueil MaTV"
-  install_apk "$target" "$HOME_DIR/MaTV-Home.apk" "MaTV (ecran d'accueil)" &&
+  install_apk "$target" "$HOME_DIR/MaTV-Home.apk" "MaTV (ecran d'accueil)" io.freemytv &&
     case "$brand" in *TCL*|*tcl*) "$ADB" -s "$target" shell "appops set io.freemytv AUTO_START allow || appops set io.freemytv APP_AUTO_START allow" >/dev/null 2>&1 ;; esac
   step 4 "MaTV Live (IPTV)"
-  install_apk "$target" "$HOME_DIR/MaTV-Live.apk" "MaTV Live"
+  install_apk "$target" "$HOME_DIR/MaTV-Live.apk" "MaTV Live" io.matv.iptv
   step 5 "TizenTube (YouTube sans pub)"
   local arch="arm64"; case "$abis" in arm64*) arch="arm64" ;; armeabi*) arch="arm" ;; x86_64*) arch="x86_64" ;; esac
   local tt; tt="$(release_url reisxd/TizenTubeCobalt "$arch.*\.apk$")"

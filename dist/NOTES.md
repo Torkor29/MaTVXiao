@@ -1,6 +1,8 @@
-- Les mises à jour s'installent toutes seules, sans la fenêtre « installation d'applications inconnues » (elles passent par le débogage USB de la TV).
-- Les applis lancées depuis le téléphone ne se ferment plus (Canal+…).
-- « Afficher » montre bien le fond choisi.
-- Télécommande : bouton Allumer / Veille.
-- Mes fonds : créer une collection depuis un vrai champ de saisie ; Découvrir : tous les thèmes visibles, et des idées (aurores, automne, phares…).
-- Suggestions en cartes : le logo du titre sur l'affiche ouverte.
+Nouvelle clé de signature : à installer une fois depuis l'ordinateur (Installer-MaTV.bat ou install.sh), qui s'occupe de remplacer l'ancienne version.
+
+- Les mises à jour suivantes s'installent toutes seules depuis la TV, sans la fenêtre « applications inconnues ».
+- Les suggestions suivent l'heure (avec l'humeur « Tout ») : séries le matin, films le soir, écran plus doux la nuit.
+- Nouvelle présentation « Cinéma » : un seul titre, en grand.
+- Web app : « À regarder » avec les suggestions du moment, à lancer sur la TV d'un geste.
+- Web app : réglages de l'accueil (présentation, suggestions, Reprendre, taille et ordre des applis), appliqués tout de suite.
+- Écran de veille « Selon la saison » : quatre collections (printemps, été, automne, hiver) créées depuis la web app.

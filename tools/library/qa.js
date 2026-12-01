@@ -9,7 +9,7 @@ const VIEWPORTS = [
   ['ipad', { ...devices['iPad (gen 7)'], deviceScaleFactor: 1 }],
   ['desktop', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }],
 ];
-const STATES = ['pair', 'tv', 'discover', 'search', 'library', 'select', 'remote', 'pick', 'wall', 'import', 'bulkmove', 'toast'];
+const STATES = ['pair', 'tv', 'discover', 'search', 'library', 'select', 'remote', 'pick', 'wall', 'import', 'bulkmove', 'toast', 'watch', 'dock'];
 
 const CHECK = () => {
   const issues = [];
@@ -85,12 +85,14 @@ const CHECK = () => {
       if (st === 'pair') { await page.goto(base); await page.evaluate(() => localStorage.clear()); await page.goto(base + '?p'); await page.waitForTimeout(700); }
       else {
         await page.goto(base + '#k=testtoken_abcdefghijklmnop'); await page.waitForTimeout(700);
-        const tab = { pick: 'discover', search: 'discover', wall: 'library', import: 'library', select: 'library', bulkmove: 'library', toast: 'tv' }[st] || st;
+        const tab = { pick: 'discover', search: 'discover', wall: 'library', import: 'library', select: 'library', bulkmove: 'library', toast: 'tv', watch: 'tv', dock: 'tv' }[st] || st;
         await page.evaluate(t => document.querySelector(`nav.tabs button[data-go="${t}"]`).click(), tab);
         await page.waitForTimeout(st === 'discover' || st === 'pick' ? 2500 : 900);
         const click = sel => page.evaluate(s => document.querySelector(s).click(), sel);
         if (st === 'pick') { await click('[data-pick="1"]'); await page.waitForTimeout(1800); }
         if (st === 'wall') { await click('[data-wall]'); await page.waitForTimeout(1000); }
+        if (st === 'watch') { await page.waitForTimeout(1200); await click('[data-pk="0"]'); await page.waitForTimeout(1000); }
+        if (st === 'dock') { await click('[data-act="dock"]'); await page.waitForTimeout(1500); }
         if (st === 'search') { await page.fill('#q', 'Islande'); await page.press('#q', 'Enter'); await page.waitForTimeout(800); }
         if (st === 'select' || st === 'bulkmove') {
           await click('[data-act="select"]'); await page.waitForTimeout(300);
@@ -99,7 +101,7 @@ const CHECK = () => {
         }
         if (st === 'import') {
           const [fc] = await Promise.all([page.waitForEvent('filechooser'), click('[data-act="import"]')]);
-          await fc.setFiles(['/home/claude/matv/launcher/app/assets/art/land03.jpg', '/home/claude/matv/launcher/app/assets/art/art02.jpg']);
+          await fc.setFiles(['/home/claude/matvxiao/launcher/app/assets/art/land03.jpg', '/home/claude/matvxiao/launcher/app/assets/art/art02.jpg']);
           await page.waitForTimeout(1200);
         }
         if (st === 'toast') { await click('[data-set="mood"][data-v="feel"]'); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${vn}-toast-now.png` }); }
@@ -118,7 +120,7 @@ const CHECK = () => {
       if (bottom) issues.push(bottom);
       await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(150);
       await page.screenshot({ path: `${OUT}/${vn}-${st}.png` });
-      if (!['pick', 'wall', 'import', 'bulkmove', 'pair'].includes(st)) {
+      if (!['pick', 'wall', 'import', 'bulkmove', 'pair', 'watch', 'dock'].includes(st)) {
         await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(250);
         await page.screenshot({ path: `${OUT}/${vn}-${st}-end.png` });
       }

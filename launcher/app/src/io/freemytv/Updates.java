@@ -47,7 +47,7 @@ final class Updates {
     // The only place the APK may come from: this repository's releases (github.com redirects to its download host).
     private static final String RELEASES = "https://github.com/Torkor29/MaTVXiao/releases/download/";
     // The release key's certificate, as `apksigner verify --print-certs` shows it: only APKs signed with it come in.
-    private static final String RELEASE_CERT = "517bb5aee53452b043aa056467fc9d6e11c631c363b9452f5199535eff61f57e";   // MaTV's key
+    private static final String RELEASE_CERT = "181cb5fc7623f3168b4137731243c1d0b597f07ef767a0e8743ddd0c88508ab2";   // MaTV's key
     private static final String ASSET = "MaTV-Home.apk";
     private static final long MAX_SIZE = 80L << 20;   // MaTV's APK is about 26 MB (the bundled paintings)
     private static final long WEEK = 24 * 3600_000L;   // MaTV: checked every day (the name stays)

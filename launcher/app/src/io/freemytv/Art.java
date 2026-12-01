@@ -93,9 +93,20 @@ final class Art {
     }
 
     /** The collection the screensaver shows: "all", or one that still exists. */
+    /** The season's collection: what "Selon la saison" (saverCategory "season") shows this month. */
+    static String seasonCollection() {
+        int m = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH);   // 0 = January
+        return m >= 2 && m <= 4 ? "saison-printemps" : m >= 5 && m <= 7 ? "saison-ete" : m >= 8 && m <= 10 ? "saison-automne" : "saison-hiver";
+    }
+
     static String activeCollection(Context c) {
         String want = Prefs.saverCategory();
         if (want.equals("all")) return want;
+        if (want.equals("season")) {   // the month's season, when the phone made its collection; else everything
+            String season = seasonCollection();
+            for (String[] col : collections(c)) if (col[0].equals(season)) return season;
+            return "all";
+        }
         for (String[] col : collections(c)) if (col[0].equals(want)) return want;
         return "all";
     }
@@ -350,12 +361,19 @@ final class Art {
 
     /** Creates a collection; returns its id. */
     static synchronized String createCollection(Context c, String name) throws JSONException, IOException {
+        return createCollection(c, name, null);
+    }
+
+    /** `fixed`: a season's own id ("saison-hiver"), so "Selon la saison" finds it; it comes back if it already exists. */
+    static synchronized String createCollection(Context c, String name, String fixed) throws JSONException, IOException {
         name = trim(name, 30);
         if (name.isEmpty()) throw new IOException("Donne un nom à la collection.");
         JSONObject idx = library(c);
         JSONArray cols = idx.getJSONArray("collections");
+        boolean season = fixed != null && fixed.matches("saison-(printemps|ete|automne|hiver)");
+        if (season) for (int i = 0; i < cols.length(); i++) if (fixed.equals(cols.getJSONObject(i).optString("id"))) return fixed;
         if (cols.length() >= 20) throw new IOException("20 collections au plus.");
-        String id = "c" + newId().substring(0, 6);
+        String id = season ? fixed : "c" + newId().substring(0, 6);
         cols.put(new JSONObject().put("id", id).put("name", name));
         write(c, idx);
         version++;

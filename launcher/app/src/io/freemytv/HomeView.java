@@ -618,6 +618,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             checkNotices();
             updatePalette();
             checkNight(true);
+            boolean dim = "night".equals(Recs.timeSlot());
+            if (dim != dimLate) { dimLate = dim; sky.invalidate(); }
             updatePicks();      // new ones every hour
             updateSleep();
             handler.postDelayed(this, 15_000);
@@ -626,7 +628,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     HomeView(Activity a) {
         super(a);
-        billboard = "billboard".equals(Prefs.topStyle());
+        billboard = !"cards".equals(Prefs.topStyle());
+        cinema = "cinema".equals(Prefs.topStyle());
         String dock = Prefs.dockSize();
         SHELF_PAD = dock.equals("large") ? 26 : dock.equals("compact") ? 44 : 40;
         TILE_GAP = dock.equals("large") ? 30 : dock.equals("compact") ? 56 : 48;
@@ -1588,6 +1591,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void drawSky(Canvas c) {
         drawLightSky(c);
+        if (dimLate) c.drawColor(0x38000000);   // late at night (Recs.timeSlot): the big picture a little softer
     }
 
     /** Blends a color on top (the drawer's veil) as part of drawing the image, without another layer. */
@@ -4085,9 +4089,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return billboard && picksOn() && Prefs.topContent().equals(Prefs.TOP_PICKS) ? BB_TABBAR_TOP : L_TABBAR_TOP;
     }
 
+    /** Late at night with the picks following the hour: the background is dimmed a little. */
+    private boolean dimLate = "night".equals(Recs.timeSlot());
+
+    /** Cinéma (Prefs.topStyle): the billboard alone, without its thumbnails. */
+    private final boolean cinema;
+
     /** The billboard's thumbnails sit just above the dock's glass. */
     private float bbThumbTop() {
         float dockTop = platterRect.isEmpty() || !dockFrame ? 815 * k : platterRect.top;
+        if (cinema) return dockTop + 10 * k;   // no thumbnails: the text comes down to just above the dock
         return Math.min(660 * k, dockTop - 30 * k - BB_THUMB_H * k);
     }
 
@@ -4771,8 +4782,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             drawBillboardText(c);
             int bt = -1;
             for (int i = 0; i < cardSlots; i++) if (cardFocus[i].value > 0.02f && (bt < 0 || cardFocus[i].value > cardFocus[bt].value)) bt = i;
-            for (int i = 0; i < cardSlots; i++) if (i != bt) drawBillboardThumb(c, i);
-            if (bt >= 0) drawBillboardThumb(c, bt);
+            if (!cinema) {   // Cinéma: the one pick alone; the arrows still switch it
+                for (int i = 0; i < cardSlots; i++) if (i != bt) drawBillboardThumb(c, i);
+                if (bt >= 0) drawBillboardThumb(c, bt);
+            }
             if (HomeData.coinCount() > 0 || playingTab != null) drawQuotes(c);
             return;
         }

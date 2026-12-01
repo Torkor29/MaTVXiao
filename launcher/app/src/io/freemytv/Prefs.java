@@ -265,7 +265,15 @@ final class Prefs {
 
     /** How the picks show: "cards" (Apple TV-like cards) or "billboard" (Netflix-like full-screen photo). */
     static final String[] TOP_STYLES = {"billboard", "cards"};
-    static String topStyle() { return "cards".equals(sp().getString("topStyle", "billboard")) ? "cards" : "billboard"; }
+    /** The picks at the top: "billboard" (one large, thumbnails under it), "cards", or "cinema" (one large, nothing else). */
+    static String topStyle() {
+        String v = sp().getString("topStyle", "billboard");
+        return v.equals("cards") || v.equals("cinema") ? v : "billboard";
+    }
+
+    /** With every mood ("Tout"): the picks follow the hour (shows in the morning, films at night) and late at night the home screen dims. */
+    static boolean picksByTime() { return sp().getBoolean("picksByTime", true); }
+    static void setPicksByTime(boolean on) { put("picksByTime", on); }
     static void setTopStyle(String v) { put("topStyle", v); }
 
     /** The drawer's groups: the inputs (Live TV, HDMI) and the shortcuts (Home Settings always stays). */

@@ -17,11 +17,11 @@ struct AppItem: Identifiable {
 
     static func home() -> AppItem {
         AppItem(key: "home", title: "Écran d'accueil MaTV", about: "Accueil sans pub, suggestions, fonds d'écran",
-                package: "io.freemytv", pin: "517bb5aee53452b043aa056467fc9d6e11c631c363b9452f5199535eff61f57e")
+                package: "io.freemytv", pin: "181cb5fc7623f3168b4137731243c1d0b597f07ef767a0e8743ddd0c88508ab2")
     }
     static func live() -> AppItem {
         AppItem(key: "live", title: "MaTV Live", about: "Lecteur vidéo pour tes abonnements",
-                package: "io.matv.iptv", pin: "a8af55f531d524d1f9ec214dde7ac8097f9b56f0b19a38b87dbb1eb1f0be756f")
+                package: "io.matv.iptv", pin: "c77171ed7a23cbead328a68e1bec2eff8a58a553c91df86be353a21e795b0cbd")
     }
 }
 

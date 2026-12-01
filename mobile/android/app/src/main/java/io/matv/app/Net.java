@@ -40,8 +40,8 @@ final class Net {
         }
     }
 
-    static final String HOME_PIN = "517bb5aee53452b043aa056467fc9d6e11c631c363b9452f5199535eff61f57e";
-    static final String LIVE_PIN = "a8af55f531d524d1f9ec214dde7ac8097f9b56f0b19a38b87dbb1eb1f0be756f";
+    static final String HOME_PIN = "181cb5fc7623f3168b4137731243c1d0b597f07ef767a0e8743ddd0c88508ab2";
+    static final String LIVE_PIN = "c77171ed7a23cbead328a68e1bec2eff8a58a553c91df86be353a21e795b0cbd";
 
     static JSONObject latest(String repo) throws IOException {
         try {

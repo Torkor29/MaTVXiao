@@ -15,7 +15,8 @@ lib = {"collections": [{"id": "art", "name": "Art"}, {"id": "landscape", "name":
 state = {"tv": {"app": "MaTV", "model": "MiTV-MOOR2", "brand": "Xiaomi", "version": "2.5.0", "android": "11"},
          "saver": {"mode": "art", "collection": "landscape", "seconds": 60, "clock": True, "caption": False},
          "library": {"count": len(items), "max": 200},
-         "picks": {"mood": "all", "style": "billboard", "on": True, "moods": [{"id": a, "name": b} for a, b in [("all", "Tout"), ("laugh", "Rire"), ("action", "Action"), ("thrill", "Frissons"), ("mystery", "Enquête"), ("feel", "Émotion"), ("escape", "Évasion"), ("family", "En famille"), ("learn", "Découvrir")]]}}
+         "home": {"dock": "normal", "dockFrame": True, "shelf": ["netflix", "youtube", "canal", "disney"]},
+         "picks": {"mood": "all", "style": "billboard", "on": True, "bytime": True, "cards": 3, "top": "picks", "slot": "evening", "moods": [{"id": a, "name": b} for a, b in [("all", "Tout"), ("laugh", "Rire"), ("action", "Action"), ("thrill", "Frissons"), ("mystery", "Enquête"), ("feel", "Émotion"), ("escape", "Évasion"), ("family", "En famille"), ("learn", "Découvrir")]]}}
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, code, body, ctype="application/json"):
@@ -36,6 +37,9 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/img/"): return self.send(200, open(os.path.join(ART, p[5:] + ".jpg"), "rb").read(), "image/jpeg")
         if p == "/api/apps": return self.send(200, {"apps": [{"pkg": x, "name": n} for x, n in [("netflix", "Netflix"), ("youtube", "YouTube"), ("prime", "Prime Video"), ("disney", "Disney+"), ("canal", "myCANAL"), ("live", "MaTV Live"), ("spotify", "Spotify"), ("plex", "Plex"), ("mx", "MX Player"), ("arte", "ARTE")]]})
         if p.startswith("/icon/"): return self.send(404, {})
+        if p == "/api/picks":
+            t = [{"key": "k%d" % i, "title": n, "kind": k, "service": sv, "year": 2024, "rating": 7.5, "overview": "Résumé d'essai."} for i, (n, k, sv) in enumerate([("Un très long titre de film pour voir la coupe", "movie", "Netflix"), ("Série", "tv", "Disney+"), ("Film", "movie", ""), ("Autre série", "tv", "Prime Video")])]
+            return self.send(200, {"all": t, "movie": [x for x in t if x["kind"] == "movie"], "tv": [x for x in t if x["kind"] == "tv"], "on": True, "slot": "evening"})
         self.send(404, {"ok": False, "error": "inconnu"})
     def do_POST(self):
         p = urllib.parse.urlparse(self.path).path
@@ -45,8 +49,10 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/settings":
             for k in ("mode", "collection", "seconds", "clock", "caption"):
                 if k in b: state["saver"][k] = b[k]
-            for k in ("mood", "style"):
+            for k in ("mood", "style", "bytime", "cards", "top"):
                 if k in b: state["picks"][k] = b[k]
+            for k in ("dock", "dockFrame", "shelf"):
+                if k in b: state["home"][k] = b[k]
             return self.send(200, state)
         if p == "/api/add":
             time.sleep(1.2); it = dict(items[random.randrange(len(items))]); it.update(id="x%d" % random.randrange(10**6), remote=b.get("remote"), title=b.get("title"), collection=b.get("collection"))
@@ -60,7 +66,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/delete":
             items[:] = [i for i in items if i["id"] not in b.get("ids", [])]; return self.send(200, {"ok": True})
         if p == "/api/collections":
-            if b["action"] == "create": cid = "c%d" % random.randrange(1000); lib["collections"].append({"id": cid, "name": b["name"]}); return self.send(200, {"ok": True, "id": cid})
+            if b["action"] == "create": cid = b.get("id") or "c%d" % random.randrange(1000); lib["collections"].append({"id": cid, "name": b["name"]}); return self.send(200, {"ok": True, "id": cid})
             return self.send(200, {"ok": True})
         return self.send(200, {"ok": True})
 ThreadingHTTPServer(("127.0.0.1", 8765), H).serve_forever()

@@ -41,7 +41,7 @@ final class Updater {
     private static final String FROM = "https://github.com/Torkor29/MaTVXiao/releases/download/";
     private static final String ASSET = "MaTV-Live.apk";
     /** MaTV Live's signing certificate (SHA-256, as apksigner prints it): only APKs signed with it come in. */
-    private static final String CERT = "a8af55f531d524d1f9ec214dde7ac8097f9b56f0b19a38b87dbb1eb1f0be756f";
+    private static final String CERT = "c77171ed7a23cbead328a68e1bec2eff8a58a553c91df86be353a21e795b0cbd";
     private static final long DAY = 24 * 3600_000L;
     static final String ACTION = "io.matv.iptv.INSTALL_STATUS";
 
